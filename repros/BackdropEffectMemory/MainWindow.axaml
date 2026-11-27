@@ -1,0 +1,303 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+        xmlns:controls="clr-namespace:BackdropEffectMemory.Repro.Controls"
+        x:Class="BackdropEffectMemory.Repro.MainWindow"
+        Width="720"
+        Height="640"
+        MinWidth="600"
+        MinHeight="520"
+        Background="{DynamicResource ReproWindowBackground}">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ReproWindowBackground" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="ReproBarBackground" Color="#E6FFFFFF" />
+                    <SolidColorBrush x:Key="ReproBarBorder" Color="#1F0F172A" />
+                    <SolidColorBrush x:Key="ReproTextPrimary" Color="#0F172A" />
+                    <SolidColorBrush x:Key="ReproTextSecondary" Color="#475569" />
+                    <x:String x:Key="ReproLottiePath">avares://BackdropEffectMemory.Repro/Assets/LottieFiles/FluidAuroraAnimation.Light.json</x:String>
+                    <RadialGradientBrush x:Key="ReproLottieOpacityMask"
+                                         Center="50%,50%"
+                                         GradientOrigin="50%,50%"
+                                         RadiusX="50%"
+                                         RadiusY="50%">
+                        <GradientStop Color="#E6FFFFFF" Offset="0.0" />
+                        <GradientStop Color="#A0FFFFFF" Offset="0.40" />
+                        <GradientStop Color="#30FFFFFF" Offset="0.75" />
+                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                    </RadialGradientBrush>
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ReproWindowBackground" Color="#0B0F19" />
+                    <SolidColorBrush x:Key="ReproBarBackground" Color="#CC111827" />
+                    <SolidColorBrush x:Key="ReproBarBorder" Color="#26FFFFFF" />
+                    <SolidColorBrush x:Key="ReproTextPrimary" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="ReproTextSecondary" Color="#94A3B8" />
+                    <x:String x:Key="ReproLottiePath">avares://BackdropEffectMemory.Repro/Assets/LottieFiles/FluidAuroraAnimation.Dark.json</x:String>
+                    <RadialGradientBrush x:Key="ReproLottieOpacityMask"
+                                         Center="50%,50%"
+                                         GradientOrigin="50%,50%"
+                                         RadiusX="50%"
+                                         RadiusY="50%">
+                        <GradientStop Color="#FFFFFFFF" Offset="0.0" />
+                        <GradientStop Color="#FFFFFFFF" Offset="0.45" />
+                        <GradientStop Color="#70FFFFFF" Offset="0.75" />
+                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                    </RadialGradientBrush>
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="ReproWindowBackground" Color="#0B0F19" />
+                    <SolidColorBrush x:Key="ReproBarBackground" Color="#CC111827" />
+                    <SolidColorBrush x:Key="ReproBarBorder" Color="#26FFFFFF" />
+                    <SolidColorBrush x:Key="ReproTextPrimary" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="ReproTextSecondary" Color="#94A3B8" />
+                    <x:String x:Key="ReproLottiePath">avares://BackdropEffectMemory.Repro/Assets/LottieFiles/FluidAuroraAnimation.Dark.json</x:String>
+                    <RadialGradientBrush x:Key="ReproLottieOpacityMask"
+                                         Center="50%,50%"
+                                         GradientOrigin="50%,50%"
+                                         RadiusX="50%"
+                                         RadiusY="50%">
+                        <GradientStop Color="#FFFFFFFF" Offset="0.0" />
+                        <GradientStop Color="#FFFFFFFF" Offset="0.45" />
+                        <GradientStop Color="#70FFFFFF" Offset="0.75" />
+                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                    </RadialGradientBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Window.Styles>
+        <!-- Pure Avalonia 60fps animated backdrop (zero Skottie dependency) -->
+        <Style Selector="Canvas#PureAvaloniaBackdrop">
+            <Style.Animations>
+                <Animation Duration="0:0:6" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="(RotateTransform.Angle)" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="(RotateTransform.Angle)" Value="360" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" ClipToBounds="True">
+
+        <!-- Top Mode Badge + Optional 1Hz Telemetry Bar -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource ReproBarBackground}"
+                BorderBrush="{DynamicResource ReproBarBorder}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10"
+                ZIndex="10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <Border x:Name="ModeBadgeBorder"
+                        CornerRadius="6"
+                        Padding="10,4"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="ModeBadgeText"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               Foreground="White"
+                               VerticalAlignment="Center" />
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="ModeDetailText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource ReproTextPrimary}" />
+                    <TextBlock x:Name="TelemetryText"
+                               FontSize="11"
+                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               Foreground="{DynamicResource ReproTextSecondary}"
+                               Text="HUD metrics OFF by default (zero-interference baseline; inspect via Task Manager or run benchmark script)" />
+                </StackPanel>
+
+                <Border Grid.Column="2"
+                        CornerRadius="5"
+                        Padding="8,4"
+                        BorderBrush="{DynamicResource ReproBarBorder}"
+                        BorderThickness="1"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="PidText"
+                               FontSize="11"
+                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               Foreground="{DynamicResource ReproTextPrimary}"
+                               VerticalAlignment="Center" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Center Stage: Animated Backdrop + Foreground Blur Target -->
+        <StackPanel Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="24">
+
+            <Panel VerticalAlignment="Center"
+                   HorizontalAlignment="Center"
+                   Width="440"
+                   Height="210"
+                   ClipToBounds="False">
+
+                <!-- Backdrop A: SkiaSharp.Skottie Lottie Animation -->
+                <controls:SkiaLottieView x:Name="LottieBackdrop"
+                                         Width="560"
+                                         Height="560"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         IsHitTestVisible="False"
+                                         Opacity="0.85"
+                                         OpacityMask="{DynamicResource ReproLottieOpacityMask}"
+                                         Path="{DynamicResource ReproLottiePath}" />
+
+                <!-- Backdrop B: Pure Avalonia Animated Gradients (zero Skottie) -->
+                <Canvas x:Name="PureAvaloniaBackdrop"
+                        Width="560"
+                        Height="560"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        IsVisible="False"
+                        Opacity="0.85"
+                        OpacityMask="{DynamicResource ReproLottieOpacityMask}"
+                        RenderTransformOrigin="50%,50%">
+                    <Canvas.RenderTransform>
+                        <RotateTransform Angle="0" />
+                    </Canvas.RenderTransform>
+                    <Ellipse Canvas.Left="60" Canvas.Top="70" Width="280" Height="280">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="50%" RadiusY="50%">
+                                <GradientStop Color="#FF38BDF8" Offset="0.0" />
+                                <GradientStop Color="#0038BDF8" Offset="1.0" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse Canvas.Left="220" Canvas.Top="110" Width="290" Height="290">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="50%" RadiusY="50%">
+                                <GradientStop Color="#FFA78BFA" Offset="0.0" />
+                                <GradientStop Color="#00A78BFA" Offset="1.0" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse Canvas.Left="130" Canvas.Top="220" Width="280" Height="280">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="50%" RadiusY="50%">
+                                <GradientStop Color="#FFF472B6" Offset="0.0" />
+                                <GradientStop Color="#00F472B6" Offset="1.0" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                </Canvas>
+
+                <StackPanel HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="8">
+                    <TextBlock x:Name="StageHeadline"
+                               HorizontalAlignment="Center"
+                               FontSize="24"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource ReproTextPrimary}" />
+                    <TextBlock x:Name="StageSubtitle"
+                               HorizontalAlignment="Center"
+                               FontSize="12"
+                               Opacity="0.8"
+                               Foreground="{DynamicResource ReproTextSecondary}" />
+                </StackPanel>
+            </Panel>
+
+            <!-- Blur Target Host -->
+            <Panel x:Name="GlassHostPanel" HorizontalAlignment="Center">
+                <arc:GlassSegmented x:Name="ArcGlassSegmented"
+                                    Padding="3"
+                                    SelectedIndex="0"
+                                    HorizontalAlignment="Center">
+                    <arc:GlassSegment Width="116"
+                                      Height="28"
+                                      MinHeight="28"
+                                      Padding="10,0"
+                                      HorizontalContentAlignment="Center"
+                                      VerticalContentAlignment="Center"
+                                      Tag="0">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="7"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Fill="#38BDF8" VerticalAlignment="Center" />
+                            <TextBlock Text="Stable" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </arc:GlassSegment>
+
+                    <arc:GlassSegment Width="116"
+                                      Height="28"
+                                      MinHeight="28"
+                                      Padding="10,0"
+                                      HorizontalContentAlignment="Center"
+                                      VerticalContentAlignment="Center"
+                                      Tag="1">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="7"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Fill="#A78BFA" VerticalAlignment="Center" />
+                            <TextBlock Text="Beta" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </arc:GlassSegment>
+                </arc:GlassSegmented>
+            </Panel>
+        </StackPanel>
+
+        <!-- Bottom Diagnostic Toggles (all telemetry/overlays OFF by default) -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource ReproBarBackground}"
+                BorderBrush="{DynamicResource ReproBarBorder}"
+                BorderThickness="0,1,0,0"
+                Padding="14,8"
+                ZIndex="10">
+            <WrapPanel Orientation="Horizontal"
+                       ItemSpacing="14"
+                       LineSpacing="6"
+                       VerticalAlignment="Center">
+                <CheckBox x:Name="ShowMetricsCheckBox"
+                          Content="Show HUD Metrics"
+                          IsChecked="False"
+                          FontSize="12"
+                          VerticalAlignment="Center" />
+                <CheckBox x:Name="IsLiveCheckBox"
+                          Content="Volatile / IsLive"
+                          IsChecked="False"
+                          FontSize="12"
+                          VerticalAlignment="Center" />
+                <CheckBox x:Name="OpacityMaskCheckBox"
+                          Content="OpacityMask"
+                          IsChecked="True"
+                          FontSize="12"
+                          VerticalAlignment="Center" />
+                <CheckBox x:Name="FpsOverlayCheckBox"
+                          Content="Avalonia FPS"
+                          IsChecked="False"
+                          FontSize="12"
+                          VerticalAlignment="Center" />
+                <CheckBox x:Name="DirtyRectsCheckBox"
+                          Content="DirtyRects"
+                          IsChecked="False"
+                          FontSize="12"
+                          VerticalAlignment="Center" />
+                <Button x:Name="ToggleThemeButton"
+                        Content="Toggle Dark / Light"
+                        FontSize="12"
+                        Padding="10,4"
+                        VerticalAlignment="Center" />
+            </WrapPanel>
+        </Border>
+    </Grid>
+</Window>
