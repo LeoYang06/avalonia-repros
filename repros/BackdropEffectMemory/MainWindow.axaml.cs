@@ -14,6 +14,7 @@ using Avalonia.Media.Immutable;
 using Avalonia.Rendering;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using BackdropEffectMemory.Repro.Controls;
 using BackdropEffectMemory.Repro.Diagnostics;
 using TKCode.Arc;
 
@@ -37,7 +38,7 @@ public partial class MainWindow : Window
     private Border? _rawNativeBorder;
     private Visual _activeBackdropVisual;
 
-    public MainWindow() : this(new ReproLaunchOptions(ReproMode.RawNative, BackdropKind.Lottie, true, false, null, null, 10, 0, null))
+    public MainWindow() : this(new ReproLaunchOptions(ReproMode.RawNative, BackdropKind.Lottie, true, false, true, null, null, null, 10, 0, null))
     {
     }
 
@@ -58,6 +59,8 @@ public partial class MainWindow : Window
 
         _activeBackdropVisual = ConfigureBackdrop();
         IsLiveCheckBox.IsChecked = options.IsLive;
+        OpacityMaskCheckBox.IsChecked = options.UseOpacityMask;
+        ApplyOpacityMask(options.UseOpacityMask);
         ConfigureBlurTarget();
         WireControls();
 
@@ -201,21 +204,26 @@ public partial class MainWindow : Window
 
         OpacityMaskCheckBox.IsCheckedChanged += (_, _) =>
         {
-            IBrush? mask = null;
-            if (OpacityMaskCheckBox.IsChecked == true &&
-                this.TryFindResource("ReproLottieOpacityMask", ActualThemeVariant, out var maskObj) &&
-                maskObj is IBrush resolved)
-            {
-                mask = resolved;
-            }
-
-            LottieBackdrop.OpacityMask = mask;
-            PureAvaloniaBackdrop.OpacityMask = mask;
+            ApplyOpacityMask(OpacityMaskCheckBox.IsChecked == true);
         };
 
         FpsOverlayCheckBox.IsCheckedChanged += (_, _) => UpdateDebugOverlays();
         DirtyRectsCheckBox.IsCheckedChanged += (_, _) => UpdateDebugOverlays();
         ToggleThemeButton.Click += OnToggleThemeClick;
+    }
+
+    private void ApplyOpacityMask(bool enabled)
+    {
+        IBrush? mask = null;
+        if (enabled &&
+            this.TryFindResource("ReproLottieOpacityMask", ActualThemeVariant, out var maskObj) &&
+            maskObj is IBrush resolved)
+        {
+            mask = resolved;
+        }
+
+        LottieBackdrop.OpacityMask = mask;
+        PureAvaloniaBackdrop.OpacityMask = mask;
     }
 
     private void OnWindowOpened(object? sender, EventArgs e)
@@ -245,12 +253,21 @@ public partial class MainWindow : Window
             var gen1Start = GC.CollectionCount(1);
             var gen2Start = GC.CollectionCount(2);
 
-            var rows = new List<(int Sec, ProcessMetricsSnapshot Snap)>(_options.SampleSeconds);
+            var rows = new List<(int Sec, ProcessMetricsSnapshot Snap, double? SkiaUsedMb, double? SkiaLimitMb, int? SkiaCount)>(_options.SampleSeconds);
             for (var sec = 1; sec <= _options.SampleSeconds; sec++)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), ct);
                 ct.ThrowIfCancellationRequested();
-                rows.Add((sec, sampler.Capture()));
+                double? skiaUsed = null;
+                double? skiaLimit = null;
+                int? skiaCount = null;
+                if (SkiaLottieView.TryGetLatestSkiaCacheSnapshot(out var usedMb, out var limitMb, out var count))
+                {
+                    skiaUsed = usedMb;
+                    skiaLimit = limitMb;
+                    skiaCount = count;
+                }
+                rows.Add((sec, sampler.Capture(), skiaUsed, skiaLimit, skiaCount));
             }
 
             var gen0Delta = GC.CollectionCount(0) - gen0Start;
@@ -259,20 +276,24 @@ public partial class MainWindow : Window
 
             if (!string.IsNullOrWhiteSpace(_options.OutputCsvPath) && rows.Count > 0)
             {
+                var skiaLimitSetting = _options.SkiaCacheMb.HasValue ? $"{_options.SkiaCacheMb.Value}MB" : "default";
                 var sb = new StringBuilder();
                 sb.AppendLine(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"# mode={_options.Mode},backdrop={_options.Backdrop},isLive={_options.IsLive},theme={(_options.IsDarkTheme ? "dark" : "light")},dpiScale={dpiScale:0.##},warmup={_options.WarmupSeconds}s,duration={_options.SampleSeconds}s,gen0={gen0Delta},gen1={gen1Delta},gen2={gen2Delta}"));
-                sb.AppendLine("Second,GcManagedMB,WorkingSetMB,PrivateCommitMB,GpuSharedMB,GpuDedicatedMB,Gpu3DPercent,CpuPercent");
+                    $"# mode={_options.Mode},backdrop={_options.Backdrop},mask={_options.UseOpacityMask},isLive={_options.IsLive},skiaCache={skiaLimitSetting},theme={(_options.IsDarkTheme ? "dark" : "light")},dpiScale={dpiScale:0.##},warmup={_options.WarmupSeconds}s,duration={_options.SampleSeconds}s,gen0={gen0Delta},gen1={gen1Delta},gen2={gen2Delta}"));
+                sb.AppendLine("Second,GcManagedMB,WorkingSetMB,PrivateCommitMB,GpuSharedMB,GpuDedicatedMB,Gpu3DPercent,CpuPercent,SkiaCacheUsedMB,SkiaCacheLimitMB,SkiaCacheCount");
 
-                foreach (var (sec, s) in rows)
+                foreach (var (sec, s, skiaUsed, skiaLimit, skiaCount) in rows)
                 {
                     var gpuShared = s.GpuSharedMb.HasValue ? s.GpuSharedMb.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
                     var gpuDed = s.GpuDedicatedMb.HasValue ? s.GpuDedicatedMb.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
                     var gpu3d = s.Gpu3DPercent.HasValue ? s.Gpu3DPercent.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
+                    var skUsedStr = skiaUsed.HasValue ? skiaUsed.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
+                    var skLimStr = skiaLimit.HasValue ? skiaLimit.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
+                    var skCntStr = skiaCount.HasValue ? skiaCount.Value.ToString(CultureInfo.InvariantCulture) : "";
                     sb.AppendLine(string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{sec},{s.GcManagedMb:0.00},{s.WorkingSetMb:0.00},{s.PrivateCommitMb:0.00},{gpuShared},{gpuDed},{gpu3d},{s.CpuPercent:0.00}"));
+                        $"{sec},{s.GcManagedMb:0.00},{s.WorkingSetMb:0.00},{s.PrivateCommitMb:0.00},{gpuShared},{gpuDed},{gpu3d},{s.CpuPercent:0.00},{skUsedStr},{skLimStr},{skCntStr}"));
                 }
 
                 var dir = Path.GetDirectoryName(_options.OutputCsvPath);

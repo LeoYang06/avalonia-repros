@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -25,6 +26,30 @@ public sealed class SkiaLottieView : Control
     private TimeSpan _elapsed;
     private TimeSpan? _lastFrameTime;
     private bool _loopActive;
+
+    private static long s_latestGrCacheUsedBytes = -1;
+    private static long s_latestGrCacheLimitBytes = -1;
+    private static int s_latestGrCacheCount = -1;
+
+    /// <summary>
+    /// Passively captured Skia GRContext resource cache snapshot from the latest Skottie render pass (read-only, zero allocations).
+    /// </summary>
+    public static bool TryGetLatestSkiaCacheSnapshot(out double usedMb, out double limitMb, out int count)
+    {
+        var used = Volatile.Read(ref s_latestGrCacheUsedBytes);
+        var limit = Volatile.Read(ref s_latestGrCacheLimitBytes);
+        count = Volatile.Read(ref s_latestGrCacheCount);
+        if (used >= 0 && limit > 0)
+        {
+            usedMb = used / (1024.0 * 1024.0);
+            limitMb = limit / (1024.0 * 1024.0);
+            return true;
+        }
+
+        usedMb = 0;
+        limitMb = 0;
+        return false;
+    }
 
     public string? Path
     {
@@ -192,6 +217,14 @@ public sealed class SkiaLottieView : Control
             {
                 _animation.SeekFrameTime(_seconds);
                 _animation.Render(canvas, dst);
+            }
+
+            if (lease.GrContext is { } grContext)
+            {
+                grContext.GetResourceCacheUsage(out var count, out var bytes);
+                Volatile.Write(ref s_latestGrCacheCount, count);
+                Volatile.Write(ref s_latestGrCacheUsedBytes, bytes);
+                Volatile.Write(ref s_latestGrCacheLimitBytes, grContext.GetResourceCacheLimit());
             }
         }
     }

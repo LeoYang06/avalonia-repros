@@ -26,6 +26,8 @@ public sealed record ReproLaunchOptions(
     BackdropKind Backdrop,
     bool IsDarkTheme,
     bool IsLive,
+    bool UseOpacityMask,
+    int? SkiaCacheMb,
     int? WindowX,
     int? WindowY,
     int WarmupSeconds,
@@ -35,7 +37,7 @@ public sealed record ReproLaunchOptions(
 internal static class Program
 {
     public static ReproLaunchOptions LaunchOptions { get; private set; } =
-        new(ReproMode.RawNative, BackdropKind.Lottie, true, false, null, null, 10, 0, null);
+        new(ReproMode.RawNative, BackdropKind.Lottie, true, false, true, null, null, null, 10, 0, null);
 
     [STAThread]
     public static void Main(string[] args)
@@ -46,7 +48,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        return AppBuilder.Configure<App>()
+        var builder = AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
             .WithArcFonts()
@@ -56,6 +58,16 @@ internal static class Program
                 .UseArcSpecial()
                 .WithTheme(t => t.Accent(Color.Parse("#1B1FEB"))))
             .LogToTrace();
+
+        if (LaunchOptions.SkiaCacheMb is { } cacheMb && cacheMb > 0)
+        {
+            builder = builder.With(new SkiaOptions
+            {
+                MaxGpuResourceSizeBytes = (long)cacheMb * 1024L * 1024L
+            });
+        }
+
+        return builder;
     }
 
     private static ReproLaunchOptions ParseArgs(string[] args)
@@ -64,6 +76,8 @@ internal static class Program
         var backdrop = BackdropKind.Lottie;
         var isDark = true;
         var isLive = false;
+        var useOpacityMask = true;
+        int? skiaCacheMb = null;
         int? x = null;
         int? y = null;
         var warmupSeconds = 10;
@@ -102,6 +116,15 @@ internal static class Program
                 var value = args[++i];
                 isLive = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1";
             }
+            else if (arg.Equals("--mask", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                var value = args[++i];
+                useOpacityMask = !value.Equals("false", StringComparison.OrdinalIgnoreCase) && value != "0";
+            }
+            else if (arg.Equals("--skia-cache-mb", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && int.TryParse(args[++i], out var parsedCacheMb) && parsedCacheMb > 0)
+            {
+                skiaCacheMb = parsedCacheMb;
+            }
             else if (arg.Equals("--x", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && int.TryParse(args[++i], out var parsedX))
             {
                 x = parsedX;
@@ -124,6 +147,6 @@ internal static class Program
             }
         }
 
-        return new ReproLaunchOptions(mode, backdrop, isDark, isLive, x, y, warmupSeconds, sampleSeconds, outputCsvPath);
+        return new ReproLaunchOptions(mode, backdrop, isDark, isLive, useOpacityMask, skiaCacheMb, x, y, warmupSeconds, sampleSeconds, outputCsvPath);
     }
 }

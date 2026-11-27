@@ -5,6 +5,7 @@ param(
     [string]$Theme = "dark",
     [int]$WarmupSeconds = 8,
     [int]$SampleSeconds = 25,
+    [string[]]$CaseIds,
     [switch]$NoBuild,
     [switch]$ReportOnly,
     [switch]$NoPause
@@ -30,7 +31,7 @@ try {
     }
 
     $exePath = Join-Path $repoRoot "bin\$Configuration\net10.0\win-x64\BackdropEffectMemory.Repro.exe"
-    if (-not (Test-Path $exePath)) {
+    if (-not $ReportOnly -and -not (Test-Path $exePath)) {
         throw "Executable not found at: $exePath"
     }
 
@@ -63,80 +64,143 @@ try {
     $cases = @(
         @{
             Id       = "01"
-            Name     = "Control: Lottie Only (No Blur)"
+            Name     = "Control: Lottie (No Mask, No Blur)"
             Backdrop = "lottie"
-            Overlay  = "Plain Border (No BackdropEffect)"
+            Mask     = "false"
+            Overlay  = "Plain Border (No Blur)"
             Cache    = "N/A"
-            Purpose  = "Baseline cost of 60fps Skottie Lottie + OpacityMask without any blur effect"
+            Purpose  = "Isolates bare 60fps Skottie Lottie without OpacityMask or blur"
             Mode     = "raw-none"
             Live     = "false"
-            File     = "01_control_lottie_no_blur.csv"
+            File     = "01_control_lottie_no_mask.csv"
         },
         @{
             Id       = "02"
-            Name     = "TKCode.Arc Brush (Lottie, IsLive=True)"
+            Name     = "Control: Lottie (+Mask, No Blur)"
             Backdrop = "lottie"
-            Overlay  = "TKCode.Arc GlassSegmented (Brush + Source)"
-            Cache    = "VisualBrush + BlurEffect"
-            Purpose  = "Legacy TKCode.Arc VisualBrush pipeline (redraws blurred copy every frame)"
-            Mode     = "arc-brush"
-            Live     = "true"
-            File     = "02_arc_brush_lottie.csv"
+            Mask     = "true"
+            Overlay  = "Plain Border (No Blur)"
+            Cache    = "N/A"
+            Purpose  = "Isolates whether RadialGradientBrush OpacityMask triggers unmanaged swings"
+            Mode     = "raw-none"
+            Live     = "false"
+            File     = "02_control_lottie_with_mask.csv"
         },
         @{
             Id       = "03"
-            Name     = "TKCode.Arc Native (Lottie, Volatile)"
+            Name     = "Arc Brush (Lottie, IsLive=True)"
             Backdrop = "lottie"
-            Overlay  = "TKCode.Arc GlassSegmented (Native)"
-            Cache    = "VolatileBackdropEffectCache"
-            Purpose  = "TKCode.Arc Native mode with IsLive=True (uses Volatile cache)"
-            Mode     = "arc-native"
+            Mask     = "true"
+            Overlay  = "TKCode.Arc GlassSegmented (Brush)"
+            Cache    = "VisualBrush + BlurEffect"
+            Purpose  = "Legacy TKCode.Arc VisualBrush pipeline baseline"
+            Mode     = "arc-brush"
             Live     = "true"
-            File     = "03_arc_native_lottie_volatile.csv"
+            File     = "03_arc_brush_lottie.csv"
         },
         @{
             Id       = "04"
-            Name     = "TKCode.Arc Native (Lottie, Retained)"
+            Name     = "Arc Native (Lottie, Volatile)"
             Backdrop = "lottie"
+            Mask     = "true"
             Overlay  = "TKCode.Arc GlassSegmented (Native)"
-            Cache    = "Default Retained (null)"
-            Purpose  = "TKCode.Arc Native mode with IsLive=False (uses Avalonia default Retained cache)"
+            Cache    = "VolatileBackdropEffectCache"
+            Purpose  = "TKCode.Arc Native mode with IsLive=True (Volatile cache) over Lottie"
             Mode     = "arc-native"
-            Live     = "false"
-            File     = "04_arc_native_lottie_retained.csv"
+            Live     = "true"
+            File     = "04_arc_native_lottie_volatile.csv"
         },
         @{
             Id       = "05"
-            Name     = "Raw Avalonia Border (Lottie, Volatile)"
+            Name     = "Arc Native (Lottie, Retained)"
             Backdrop = "lottie"
-            Overlay  = "Raw <Border BackdropEffect='blur(22)' />"
-            Cache    = "VolatileBackdropEffectCache"
-            Purpose  = "Zero TKCode.Arc: isolates Avalonia 12.2 BackdropEffect + Volatile over Lottie"
-            Mode     = "raw-native"
-            Live     = "true"
-            File     = "05_raw_border_lottie_volatile.csv"
+            Mask     = "true"
+            Overlay  = "TKCode.Arc GlassSegmented (Native)"
+            Cache    = "Default Retained (null)"
+            Purpose  = "TKCode.Arc Native mode with IsLive=False (Retained cache) over Lottie"
+            Mode     = "arc-native"
+            Live     = "false"
+            File     = "05_arc_native_lottie_retained.csv"
         },
         @{
             Id       = "06"
-            Name     = "Raw Avalonia Border (Lottie, Retained)"
+            Name     = "Raw Border (Lottie, Volatile)"
             Backdrop = "lottie"
+            Mask     = "true"
             Overlay  = "Raw <Border BackdropEffect='blur(22)' />"
-            Cache    = "Default Retained (null)"
-            Purpose  = "Zero TKCode.Arc: isolates Avalonia 12.2 BackdropEffect + Retained over Lottie"
+            Cache    = "VolatileBackdropEffectCache"
+            Purpose  = "Zero TKCode.Arc: isolates Avalonia 12.2 BackdropEffect over Lottie"
             Mode     = "raw-native"
-            Live     = "false"
-            File     = "06_raw_border_lottie_retained.csv"
+            Live     = "true"
+            File     = "06_raw_border_lottie_volatile.csv"
         },
         @{
             Id       = "07"
-            Name     = "Raw Avalonia Border (Pure Anim, Retained)"
+            Name     = "Arc Native (Pure Anim, Volatile)"
             Backdrop = "avalonia"
-            Overlay  = "Raw <Border BackdropEffect='blur(22)' />"
-            Cache    = "Default Retained (null)"
-            Purpose  = "Zero TKCode.Arc AND zero Skottie: pure Avalonia 60fps gradient animation"
-            Mode     = "raw-native"
-            Live     = "false"
-            File     = "07_raw_border_pure_anim_retained.csv"
+            Mask     = "true"
+            Overlay  = "TKCode.Arc GlassSegmented (Native)"
+            Cache    = "VolatileBackdropEffectCache"
+            Purpose  = "Zero Skottie/Lottie: tests GlassSegmented Native over pure Avalonia animation"
+            Mode     = "arc-native"
+            Live     = "true"
+            File     = "07_arc_native_pure_anim_volatile.csv"
+        },
+        @{
+            Id        = "08"
+            Name      = "Raw Border (Pure Anim, Retained)"
+            Backdrop  = "avalonia"
+            Mask      = "true"
+            Overlay   = "Raw <Border BackdropEffect='blur(22)' />"
+            Cache     = "Default Retained (null)"
+            SkiaCache = "Default (~28MB)"
+            SkiaMb    = $null
+            Purpose   = "Zero TKCode.Arc AND zero Skottie: pure Avalonia animation + BackdropEffect"
+            Mode      = "raw-native"
+            Live      = "false"
+            File      = "08_raw_border_pure_anim_retained.csv"
+        },
+        @{
+            Id        = "09"
+            Name      = "Proof: Arc Brush (Lottie, Cache=128MB)"
+            Backdrop  = "lottie"
+            Mask      = "true"
+            Overlay   = "TKCode.Arc GlassSegmented (Brush)"
+            Cache     = "VisualBrush + BlurEffect"
+            SkiaCache = "128 MB"
+            SkiaMb    = 128
+            Purpose   = "Lifts default ~28MB Skia cache cap on #03 to reveal Brush's true GPU cache footprint"
+            Mode      = "arc-brush"
+            Live      = "true"
+            File      = "09_proof_arc_brush_lottie_cache128.csv"
+        },
+        @{
+            Id        = "10"
+            Name      = "Proof: Arc Native (Lottie, Cache=16MB)"
+            Backdrop  = "lottie"
+            Mask      = "true"
+            Overlay   = "TKCode.Arc GlassSegmented (Native)"
+            Cache     = "VolatileBackdropEffectCache"
+            SkiaCache = "16 MB"
+            SkiaMb    = 16
+            Purpose   = "Forces per-frame Skia cache eviction on Case 04 to match Case 03's eviction behavior"
+            Mode      = "arc-native"
+            Live      = "true"
+            File      = "10_proof_arc_native_lottie_cache16.csv"
+        },
+        @{
+            Id        = "11"
+            Name      = "Proof: Arc Native (Lottie, Cache=128MB)"
+            Backdrop  = "lottie"
+            Mask      = "true"
+            Overlay   = "TKCode.Arc GlassSegmented (Native)"
+            Cache     = "VolatileBackdropEffectCache"
+            SkiaCache = "128 MB"
+            SkiaMb    = 128
+            Purpose   = "Apples-to-apples 128MB cap comparison against Case 09 (Arc Brush @ 128MB)"
+            Mode      = "arc-native"
+            Live      = "true"
+            File      = "11_proof_arc_native_lottie_cache128.csv"
         }
     )
 
@@ -146,14 +210,17 @@ try {
     for ($idx = 0; $idx -lt $cases.Count; $idx++) {
         $c = $cases[$idx]
         $csvPath = Join-Path $resultsDir $c.File
-        if (-not $ReportOnly) {
+
+        $shouldRun = (-not $ReportOnly) -and (-not $CaseIds -or $CaseIds.Count -eq 0 -or ($CaseIds -contains $c.Id))
+        if ($shouldRun) {
             if (Test-Path $csvPath) { Remove-Item $csvPath -Force }
 
             Write-Host ("[{0}/{1}] Running: {2} (warmup {3}s + sample {4}s)..." -f ($idx + 1), $cases.Count, $c.Name, $WarmupSeconds, $SampleSeconds) -ForegroundColor Yellow
 
-            $proc = Start-Process -FilePath $exePath -ArgumentList @(
+            $argList = @(
                 "--mode", $c.Mode,
                 "--backdrop", $c.Backdrop,
+                "--mask", $c.Mask,
                 "--theme", $Theme,
                 "--live", $c.Live,
                 "--x", "120",
@@ -161,7 +228,12 @@ try {
                 "--warmup-seconds", "$WarmupSeconds",
                 "--sample-seconds", "$SampleSeconds",
                 "--output", $csvPath
-            ) -PassThru -Wait
+            )
+            if ($c.ContainsKey("SkiaMb") -and $null -ne $c.SkiaMb) {
+                $argList += @("--skia-cache-mb", "$($c.SkiaMb)")
+            }
+
+            $proc = Start-Process -FilePath $exePath -ArgumentList $argList -PassThru -Wait
         }
 
         if (-not (Test-Path $csvPath)) {
@@ -185,17 +257,30 @@ try {
         $gpuSharedVals = @($data | Where-Object { $_.GpuSharedMB -ne "" } | ForEach-Object { [double]$_.GpuSharedMB })
         $gpu3dVals = @($data | Where-Object { $_.Gpu3DPercent -ne "" } | ForEach-Object { [double]$_.Gpu3DPercent })
         $cpuVals = @($data | Where-Object { $_.CpuPercent -ne "" } | ForEach-Object { [double]$_.CpuPercent })
+        $skiaUsedVals = @($data | Where-Object { $_.PSObject.Properties["SkiaCacheUsedMB"] -and $_.SkiaCacheUsedMB -ne "" } | ForEach-Object { [double]$_.SkiaCacheUsedMB })
+        $skiaLimitVals = @($data | Where-Object { $_.PSObject.Properties["SkiaCacheLimitMB"] -and $_.SkiaCacheLimitMB -ne "" } | ForEach-Object { [double]$_.SkiaCacheLimitMB })
 
         $gpuSharedStats = Get-Stats $gpuSharedVals
         $gpu3dStats = Get-Stats $gpu3dVals
         $cpuStats = Get-Stats $cpuVals
+        $skiaUsedStats = Get-Stats $skiaUsedVals
+        $skiaLimitStats = Get-Stats $skiaLimitVals
+        $skiaCacheCapLabel = if ($c.ContainsKey("SkiaCache") -and $c.SkiaCache) { $c.SkiaCache } else { "Default (~28MB)" }
+        $skiaCacheCell = if ($skiaUsedStats -and $skiaLimitStats) {
+            "{0:0.0} / {1:0.0} MB" -f $skiaUsedStats.Median, $skiaLimitStats.Max
+        } else {
+            "N/A"
+        }
 
         $row = [PSCustomObject]@{
             Id             = $c.Id
             Case           = $c.Name
             Backdrop       = $c.Backdrop
+            Mask           = if ($c.Mask -eq "true") { "ON" } else { "OFF" }
             Overlay        = $c.Overlay
             Cache          = $c.Cache
+            SkiaCacheCap   = $skiaCacheCapLabel
+            SkiaCache      = $skiaCacheCell
             Purpose        = $c.Purpose
             CsvFile        = $c.File
             GcManaged      = ("{0:0.0}~{1:0.0} (d{2:0.0})" -f $gcStats.Min, $gcStats.Max, $gcStats.Delta)
@@ -207,12 +292,14 @@ try {
             GcGen012       = $gcGen
             GcDelta        = $gcStats.Delta
             PrivDelta      = $privStats.Delta
+            PrivMax        = $privStats.Max
+            GpuSharedMax   = if ($gpuSharedStats) { $gpuSharedStats.Max } else { $null }
             GpuSharedDelta = if ($gpuSharedStats) { $gpuSharedStats.Delta } else { $null }
-            Gpu3DValue     = if ($gpu3dStats) { $gpu3dStats.Median } else { $null }
+            SkiaUsedMedian = if ($skiaUsedStats) { $skiaUsedStats.Median } else { $null }
         }
         $summaryRows += $row
 
-        Write-Host ("       -> GC: {0} MB | Private: {1} MB | GPU Shared: {2} MB | GPU 3D: {3} | CPU: {4}" -f $row.GcManaged, $row.PrivateCommit, $row.GpuShared, $row.Gpu3DMedian, $row.CpuMedian) -ForegroundColor Gray
+        Write-Host ("       -> GC: {0} MB | Private: {1} MB | GPU Shared: {2} MB | Skia Cache: {3} | GPU 3D: {4} | CPU: {5}" -f $row.GcManaged, $row.PrivateCommit, $row.GpuShared, $row.SkiaCache, $row.Gpu3DMedian, $row.CpuMedian) -ForegroundColor Gray
     }
 
     # Gather hardware & OS environment fingerprint
@@ -242,50 +329,61 @@ try {
     [void]$md.AppendLine("| TKCode.Arc | ${bt}1.3.2-preview.3${bt} |")
     [void]$md.AppendLine("| Sampling Protocol | Isolated single process per case, ${bt}${WarmupSeconds}s${bt} warmup + ${bt}${SampleSeconds}s${bt} 1Hz background sampling (Topmost=True, HUD disabled) |")
     [void]$md.AppendLine("")
-    [void]$md.AppendLine("## 2. Test Case Matrix")
+    [void]$md.AppendLine("## 2. Test Case Matrix (11 Cases: 8 Orthogonal + 3 Skia Cache Threshold Proofs)")
     [void]$md.AppendLine("")
-    [void]$md.AppendLine("| # | Case | Backdrop | Foreground Overlay | Cache Mode | What It Isolates |")
-    [void]$md.AppendLine("| --- | --- | --- | --- | --- | --- |")
+    [void]$md.AppendLine("| # | Case | Backdrop | OpacityMask | Foreground Overlay | Cache Mode | Skia GPU Cache Cap | What It Isolates |")
+    [void]$md.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- |")
     foreach ($r in $summaryRows) {
-        [void]$md.AppendLine("| $($r.Id) | $($r.Case) | ${bt}$($r.Backdrop)${bt} | $($r.Overlay) | $($r.Cache) | $($r.Purpose) |")
+        [void]$md.AppendLine("| $($r.Id) | $($r.Case) | $($r.Backdrop) | $($r.Mask) | $($r.Overlay) | $($r.Cache) | $($r.SkiaCacheCap) | $($r.Purpose) |")
     }
     [void]$md.AppendLine("")
     [void]$md.AppendLine("## 3. Measured Resource Usage (Memory in MB, ${bt}min~max (d=max-min)${bt})")
     [void]$md.AppendLine("")
-    [void]$md.AppendLine("| # | Case | GC Managed (${bt}GC.GetTotalMemory${bt}) | Private Commit (${bt}PrivateUsage${bt}) | Working Set (${bt}WorkingSetSize${bt}) | GPU Shared (${bt}PDH Shared Usage${bt}) | GPU 3D (Median) | CPU (Median) | GC Gen0/1/2 | Raw CSV |")
-    [void]$md.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    [void]$md.AppendLine("| # | Case | GC Managed (GC.GetTotalMemory) | Private Commit (PrivateUsage) | Working Set (WorkingSetSize) | GPU Shared (PDH Shared Usage) | Skia Cache (Used / Limit) | GPU 3D (Median) | CPU (Median) | GC Gen0/1/2 | Raw CSV |")
+    [void]$md.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 
     foreach ($r in $summaryRows) {
-        [void]$md.AppendLine("| $($r.Id) | $($r.Case) | $($r.GcManaged) | **$($r.PrivateCommit)** | $($r.WorkingSet) | **$($r.GpuShared)** | $($r.Gpu3DMedian) | $($r.CpuMedian) | $($r.GcGen012) | [CSV](results/$($r.CsvFile)) |")
+        [void]$md.AppendLine("| $($r.Id) | $($r.Case) | $($r.GcManaged) | **$($r.PrivateCommit)** | $($r.WorkingSet) | **$($r.GpuShared)** | $($r.SkiaCache) | $($r.Gpu3DMedian) | $($r.CpuMedian) | $($r.GcGen012) | [CSV](results/$($r.CsvFile)) |")
     }
 
     # Dynamically compute factual observations from this run's actual numbers
     $maxGcDelta = ($summaryRows | Measure-Object -Property GcDelta -Maximum).Maximum
-    $brushRow = $summaryRows | Where-Object { $_.Id -eq "02" } | Select-Object -First 1
-    $arcNativeVol = $summaryRows | Where-Object { $_.Id -eq "03" } | Select-Object -First 1
-    $rawVol = $summaryRows | Where-Object { $_.Id -eq "05" } | Select-Object -First 1
-    $rawRet = $summaryRows | Where-Object { $_.Id -eq "06" } | Select-Object -First 1
-    $pureAnim = $summaryRows | Where-Object { $_.Id -eq "07" } | Select-Object -First 1
+    $r01 = $summaryRows | Where-Object { $_.Id -eq "01" } | Select-Object -First 1
+    $r02 = $summaryRows | Where-Object { $_.Id -eq "02" } | Select-Object -First 1
+    $r03 = $summaryRows | Where-Object { $_.Id -eq "03" } | Select-Object -First 1
+    $r04 = $summaryRows | Where-Object { $_.Id -eq "04" } | Select-Object -First 1
+    $r06 = $summaryRows | Where-Object { $_.Id -eq "06" } | Select-Object -First 1
+    $r07 = $summaryRows | Where-Object { $_.Id -eq "07" } | Select-Object -First 1
+    $r08 = $summaryRows | Where-Object { $_.Id -eq "08" } | Select-Object -First 1
+    $r09 = $summaryRows | Where-Object { $_.Id -eq "09" } | Select-Object -First 1
+    $r10 = $summaryRows | Where-Object { $_.Id -eq "10" } | Select-Object -First 1
+    $r11 = $summaryRows | Where-Object { $_.Id -eq "11" } | Select-Object -First 1
 
     [void]$md.AppendLine("")
     [void]$md.AppendLine("## 4. Automated Summary of This Run")
     [void]$md.AppendLine("")
-    [void]$md.AppendLine("- **Managed Heap Stability**: Across all 7 cases, ${bt}GC.GetTotalMemory(false)${bt} peak-to-peak delta never exceeded **$([Math]::Round($maxGcDelta, 1)) MB**, confirming that large memory swings are unmanaged rather than .NET managed heap leaks.")
-    if ($brushRow -and $arcNativeVol) {
-        [void]$md.AppendLine("- **TKCode.Arc Brush vs Native (Lottie)**: Brush Private Commit delta = **$([Math]::Round($brushRow.PrivDelta, 1)) MB** (GPU 3D median **$($brushRow.Gpu3DMedian)**); Native Volatile Private Commit delta = **$([Math]::Round($arcNativeVol.PrivDelta, 1)) MB** (GPU 3D median **$($arcNativeVol.Gpu3DMedian)**).")
+    [void]$md.AppendLine("- **Managed Heap Stability**: Across all 11 cases, ${bt}GC.GetTotalMemory(false)${bt} peak-to-peak delta never exceeded **$([Math]::Round($maxGcDelta, 1)) MB**, confirming that large memory swings are unmanaged rather than .NET managed heap leaks.")
+    if ($r01 -and $r02) {
+        [void]$md.AppendLine("- **Skottie vs OpacityMask Isolation (No Blur)**: Bare Lottie without OpacityMask (Case 01) Private Commit = **$($r01.PrivateCommit) MB** (Skia Cache **$($r01.SkiaCache)**); Lottie with OpacityMask (Case 02) Private Commit = **$($r02.PrivateCommit) MB**.")
     }
-    if ($rawVol -and $rawRet) {
-        [void]$md.AppendLine("- **Zero TKCode.Arc (Raw Avalonia Border over Lottie)**: Volatile Private Commit delta = **$([Math]::Round($rawVol.PrivDelta, 1)) MB** (GPU Shared delta **$(if ($null -ne $rawVol.GpuSharedDelta) { [Math]::Round($rawVol.GpuSharedDelta, 1).ToString() + ' MB' } else { 'N/A' })**); Retained Private Commit delta = **$([Math]::Round($rawRet.PrivDelta, 1)) MB** (GPU Shared delta **$(if ($null -ne $rawRet.GpuSharedDelta) { [Math]::Round($rawRet.GpuSharedDelta, 1).ToString() + ' MB' } else { 'N/A' })**).")
+    if ($r03 -and $r04 -and $r06) {
+        [void]$md.AppendLine("- **Lottie + Glass Comparison (Default ~28MB Skia Cap)**: Arc Brush (Case 03) Private = **$($r03.PrivateCommit) MB**, GPU Shared = **$($r03.GpuShared) MB**, GPU 3D = **$($r03.Gpu3DMedian)**; Arc Native Volatile (Case 04) Private = **$($r04.PrivateCommit) MB**, GPU Shared = **$($r04.GpuShared) MB**, GPU 3D = **$($r04.Gpu3DMedian)**; Raw Avalonia Border Volatile (Case 06) Private = **$($r06.PrivateCommit) MB**, GPU 3D = **$($r06.Gpu3DMedian)**.")
     }
-    if ($pureAnim) {
-        [void]$md.AppendLine("- **Zero TKCode.Arc & Zero Skottie (Pure Avalonia Animation)**: Private Commit delta = **$([Math]::Round($pureAnim.PrivDelta, 1)) MB**, GPU Shared delta = **$(if ($null -ne $pureAnim.GpuSharedDelta) { [Math]::Round($pureAnim.GpuSharedDelta, 1).ToString() + ' MB' } else { 'N/A' })**, GPU 3D median = **$($pureAnim.Gpu3DMedian)**.")
+    if ($r07 -and $r08) {
+        [void]$md.AppendLine("- **Zero-Lottie Cross Check (Pure Avalonia Animation)**: Arc Native (Case 07) Private Commit = **$($r07.PrivateCommit) MB** (GPU 3D **$($r07.Gpu3DMedian)**); Raw Avalonia Border (Case 08) Private Commit = **$($r08.PrivateCommit) MB** (GPU 3D **$($r08.Gpu3DMedian)**).")
+    }
+    if ($r03 -and $r04 -and $r09 -and $r10 -and $r11) {
+        [void]$md.AppendLine("- **Skia ${bt}GrResourceCache${bt} Threshold Self-Proof (Case 03 vs 09, Case 04 vs 10, Case 09 vs 11)**:")
+        [void]$md.AppendLine("  - Lifting the default ~28 MB cap on **Arc Brush** (Case 03 -> Case 09, ${bt}--skia-cache-mb 128${bt}) raises Skia Cache from **$($r03.SkiaCache)** to **$($r09.SkiaCache)**, Private Commit from **$($r03.PrivateCommit) MB** to **$($r09.PrivateCommit) MB**, and GPU Shared from **$($r03.GpuShared) MB** to **$($r09.GpuShared) MB**.")
+        [void]$md.AppendLine("  - Under the **same 128 MB cap**, **Arc Native** (Case 11) uses Skia Cache **$($r11.SkiaCache)**, Private Commit **$($r11.PrivateCommit) MB**, GPU Shared **$($r11.GpuShared) MB**, and GPU 3D **$($r11.Gpu3DMedian)** vs **Arc Brush** (Case 09) Skia Cache **$($r09.SkiaCache)**, Private Commit **$($r09.PrivateCommit) MB**, GPU Shared **$($r09.GpuShared) MB**, and GPU 3D **$($r09.Gpu3DMedian)**.")
+        [void]$md.AppendLine("  - Lowering the cap on **Arc Native** (Case 04 -> Case 10, ${bt}--skia-cache-mb 16${bt}) forces per-frame Skia eviction (**$($r04.SkiaCache)** -> **$($r10.SkiaCache)**), dropping Private Commit from **$($r04.PrivateCommit) MB** to **$($r10.PrivateCommit) MB** and GPU Shared from **$($r04.GpuShared) MB** to **$($r10.GpuShared) MB**.")
     }
 
     [System.IO.File]::WriteAllText($reportPath, $md.ToString(), [System.Text.UTF8Encoding]::new($false))
 
     # Synchronously flush full formatted table to console BEFORE Read-Host
     Write-Host "`n============================== BENCHMARK SUMMARY ==============================" -ForegroundColor Green
-    $tableText = ($summaryRows | Select-Object Id, Case, GcManaged, PrivateCommit, WorkingSet, GpuShared, Gpu3DMedian, CpuMedian | Format-Table -AutoSize | Out-String -Width 260)
+    $tableText = ($summaryRows | Select-Object Id, Case, GcManaged, PrivateCommit, GpuShared, SkiaCache, Gpu3DMedian, CpuMedian | Format-Table -AutoSize | Out-String -Width 280)
     Write-Host $tableText
     Write-Host "Markdown report written to: $reportPath" -ForegroundColor Cyan
     Write-Host "Raw CSV files written to:   $resultsDir" -ForegroundColor Cyan

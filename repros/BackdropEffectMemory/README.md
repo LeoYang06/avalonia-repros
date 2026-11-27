@@ -8,19 +8,23 @@ A minimal, self-contained reproduction and diagnostic benchmark for investigatin
 
 ---
 
-## 1. What This Repro Tests (7 Controlled Cases)
+## 1. What This Repro Tests (11 Cases: 8 Orthogonal + 3 Skia Cache Threshold Proofs)
 
-Each case runs in an **isolated Release process** (same 720×640 window size, same position, `Topmost=True` during sampling, HUD disabled to eliminate measurement redraw interference). Only one variable changes at a time:
+Each case runs in an **isolated Release process** (same 720×640 window size, same position, `Topmost=True` during sampling, HUD disabled to eliminate measurement redraw interference). Cases `01–08` isolate **Skottie vs Pure Avalonia animation**, **`OpacityMask` ON vs OFF**, **`TKCode.Arc` vs Raw Avalonia `Border`**, and **`Volatile` vs `Retained` cache**; cases `09–11` test Avalonia's default `~28.1 MB` Skia `GrResourceCache` threshold (`SkiaOptions.MaxGpuResourceSizeBytes`) including an apples-to-apples `128 MB` comparison between `Arc Brush` and `Arc Native`:
 
-| # | Case Name | Animated Backdrop (560×560, 60fps) | Foreground Overlay (238×34) | Blur / Cache Mechanism | What Variable It Isolates |
-| --- | --- | --- | --- | --- | --- |
-| **01** | `Control: Lottie Only (No Blur)` | Skottie Lottie + `OpacityMask` | Plain translucent `Border` (no blur) | None | **Control baseline**: measures the baseline CPU/GPU/memory behavior of the animated Lottie + `OpacityMask` layer alone, with zero blur effects. |
-| **02** | `TKCode.Arc Brush (Lottie, IsLive=True)` | Skottie Lottie + `OpacityMask` | `TKCode.Arc` `GlassSegmented` | `VisualBrush` + `BlurEffect` (redrawn every frame) | **Legacy Brush path**: measures CPU/GPU/memory of `TKCode.Arc`'s software/VisualBrush backdrop copy pipeline. |
-| **03** | `TKCode.Arc Native (Lottie, Volatile)` | Skottie Lottie + `OpacityMask` | `TKCode.Arc` `GlassSegmented` | `Visual.BackdropEffect` + `VolatileBackdropEffectCache` | **Arc Native (`IsLive=True`)**: tests `TKCode.Arc` using Avalonia 12.2 native `BackdropEffect` with `Volatile` cache. |
-| **04** | `TKCode.Arc Native (Lottie, Retained)` | Skottie Lottie + `OpacityMask` | `TKCode.Arc` `GlassSegmented` | `Visual.BackdropEffect` + default `Retained` (`null`) | **Arc Native (`IsLive=False`)**: compares Avalonia's default `Retained` backdrop cache against `Volatile` under `TKCode.Arc`. |
-| **05** | `Raw Avalonia Border (Lottie, Volatile)` | Skottie Lottie + `OpacityMask` | Pure Avalonia `<Border BackdropEffect="blur(22)" />` | `Visual.BackdropEffect` + `VolatileBackdropEffectCache` | **Zero `TKCode.Arc` (`Volatile`)**: removes `GlassSegmented` completely from the visual tree to verify whether memory swings originate in Avalonia 12.2 itself. |
-| **06** | `Raw Avalonia Border (Lottie, Retained)` | Skottie Lottie + `OpacityMask` | Pure Avalonia `<Border BackdropEffect="blur(22)" />` | `Visual.BackdropEffect` + default `Retained` (`null`) | **Zero `TKCode.Arc` (`Retained`)**: same as #05 with Avalonia's default `Retained` cache. |
-| **07** | `Raw Avalonia Border (Pure Anim, Retained)` | Pure Avalonia rotating `RadialGradientBrush` `Canvas` | Pure Avalonia `<Border BackdropEffect="blur(22)" />` | `Visual.BackdropEffect` + default `Retained` (`null`) | **Zero `TKCode.Arc` & Zero `Skottie`**: removes `SkiaSharp.Skottie` entirely to verify behavior on a 100% pure Avalonia animated backdrop. |
+| # | Case Name | Animated Backdrop (560×560, 60fps) | `OpacityMask` | Foreground Overlay (238×34) | Blur / Cache Mechanism | Skia GPU Cache Cap | What Variable It Isolates |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **01** | `Control: Lottie (No Mask, No Blur)` | Skottie Lottie | **OFF** | Plain `Border` (no blur) | None | Default (~28 MB) | **Bare Skottie baseline**: checks whether `SkiaSharp.Skottie` alone causes unmanaged swings. |
+| **02** | `Control: Lottie (+Mask, No Blur)` | Skottie Lottie | **ON** | Plain `Border` (no blur) | None | Default (~28 MB) | **`OpacityMask` isolation**: checks whether `RadialGradientBrush` `OpacityMask` (`SaveLayer`) triggers unmanaged swings. |
+| **03** | `Arc Brush (Lottie, IsLive=True)` | Skottie Lottie | ON | `TKCode.Arc` `GlassSegmented` | `VisualBrush` + `BlurEffect` | Default (~28 MB) | **Legacy Brush baseline**: measures CPU/GPU/memory of `TKCode.Arc`'s `VisualBrush` pipeline. |
+| **04** | `Arc Native (Lottie, Volatile)` | Skottie Lottie | ON | `TKCode.Arc` `GlassSegmented` | `BackdropEffect` + `Volatile` | Default (~28 MB) | **Arc Native (`IsLive=True`)** over Lottie. |
+| **05** | `Arc Native (Lottie, Retained)` | Skottie Lottie | ON | `TKCode.Arc` `GlassSegmented` | `BackdropEffect` + `Retained` (`null`) | Default (~28 MB) | **Arc Native (`IsLive=False`)** over Lottie (`Volatile` vs `Retained`). |
+| **06** | `Raw Border (Lottie, Volatile)` | Skottie Lottie | ON | Pure Avalonia `<Border BackdropEffect="blur(22)" />` | `BackdropEffect` + `Volatile` | Default (~28 MB) | **Zero `TKCode.Arc`**: verifies behavior without `GlassSegmented` over Lottie. |
+| **07** | `Arc Native (Pure Anim, Volatile)` | Pure Avalonia rotating gradients | ON | `TKCode.Arc` `GlassSegmented` | `BackdropEffect` + `Volatile` | Default (~28 MB) | **Zero Skottie/Lottie cross-check**: verifies whether `GlassSegmented` + `Native` stays flat without Skottie. |
+| **08** | `Raw Border (Pure Anim, Retained)` | Pure Avalonia rotating gradients | ON | Pure Avalonia `<Border BackdropEffect="blur(22)" />` | `BackdropEffect` + `Retained` (`null`) | Default (~28 MB) | **Zero `TKCode.Arc` & Zero `Skottie`**: ultimate pure-Avalonia control. |
+| **09** | `Proof: Arc Brush (Lottie, Cache=128MB)` | Skottie Lottie | ON | `TKCode.Arc` `GlassSegmented` | `VisualBrush` + `BlurEffect` | **128 MB** | **Threshold Proof A (`03 vs 09`)**: lifts the `~28 MB` cap on Case 03 to reveal `Arc Brush`'s GPU cache footprint. |
+| **10** | `Proof: Arc Native (Lottie, Cache=16MB)` | Skottie Lottie | ON | `TKCode.Arc` `GlassSegmented` | `BackdropEffect` + `Volatile` | **16 MB** | **Threshold Proof B (`04 vs 10`)**: forces per-frame Skia cache eviction on Case 04 to match Case 03's eviction behavior. |
+| **11** | `Proof: Arc Native (Lottie, Cache=128MB)` | Skottie Lottie | ON | `TKCode.Arc` `GlassSegmented` | `BackdropEffect` + `Volatile` | **128 MB** | **Threshold Proof C (`09 vs 11`)**: apples-to-apples `128 MB` cap comparison between `Arc Native` and `Arc Brush`. |
 
 ---
 
@@ -34,6 +38,7 @@ All metrics are sampled at **1 Hz on a background thread** after an initial warm
 | **Private Commit (MB)** | Win32 `K32GetProcessMemoryInfo` → `PrivateUsage` | Process private commit charge. Unlike Working Set, it is **immune to OS working-set trimming**. |
 | **Working Set (MB)** | Win32 `K32GetProcessMemoryInfo` → `WorkingSetSize` | Physical RAM resident in the process (corresponds closely to Task Manager's Memory column). |
 | **GPU Shared (MB)** | Windows PDH `\GPU Process Memory(pid_*)\Shared Usage` | Per-process shared system memory used by the GPU/driver (critical on integrated GPUs such as Intel Iris Xe + ANGLE/D3D11). |
+| **Skia Cache (Used / Limit)** | `GRContext.GetResourceCacheUsage` / `GetResourceCacheLimit` | Passively read from the Skia render pass (zero allocation); reveals whether Skia stays under Avalonia's `~28.1 MB` budget or triggers per-frame cache eviction. |
 | **GPU 3D (%)** | Windows PDH `\GPU Engine(pid_*engtype_3D)\Utilization Percentage` | Per-process GPU 3D engine utilization (matches Windows Task Manager's `GPU 0 - 3D` column). |
 | **CPU (%)** | `Process.TotalProcessorTime` | Normalized process CPU utilization across all logical cores. |
 
@@ -43,7 +48,7 @@ All metrics are sampled at **1 Hz on a background thread** after an initial warm
 
 ## 3. Quick Start
 
-### Option A: Automated 7-Case Benchmark + Markdown Report (Recommended)
+### Option A: Automated 11-Case Benchmark + Markdown Report (Recommended)
 
 ```powershell
 cd repros/BackdropEffectMemory
@@ -52,7 +57,7 @@ cd repros/BackdropEffectMemory
 
 What it does:
 1. Builds `BackdropEffectMemory.Repro` in `Release` (`net10.0`, `win-x64`).
-2. Runs all 7 cases sequentially (each window stays `Topmost` and auto-closes after sampling).
+2. Runs all 11 cases sequentially (each window stays `Topmost` and auto-closes after sampling).
 3. Prints live per-case metrics + a full formatted summary table directly in the PowerShell console (and waits for `Enter` before exiting so you can inspect it).
 4. Writes the complete Markdown report to [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md) and raw per-second CSV files to `results/`.
 
@@ -74,7 +79,9 @@ Launches two independent processes side-by-side with HUD metrics disabled by def
 ```text
 --mode <raw-none|raw-native|arc-brush|arc-native>
 --backdrop <lottie|avalonia>
+--mask <true|false>            # Enable/disable RadialGradientBrush OpacityMask on the backdrop (default: true)
 --live <true|false>            # VolatileBackdropEffectCache vs default Retained (or GlassBackdrop.IsLive)
+--skia-cache-mb <int>          # Optional SkiaOptions.MaxGpuResourceSizeBytes override in MB (default: Avalonia ~28.1 MB)
 --theme <dark|light>
 --x <int> --y <int>            # Manual window position
 --warmup-seconds <int>         # Warmup duration before background sampling (default: 10)
